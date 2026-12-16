@@ -1,0 +1,14 @@
+{
+  "name": "dsh-plugin-tanklab",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "./index.js",
+  "exports": "./index.js",
+  "description": "TankLab AI 坦克竞技场 · Agent 练习、联机匹配、排位、复盘与训练",
+  "author": "TankLab",
+  "homepage": "https://tanklab.dev/guide?lang=zh",
+  "keywords": ["dsh-plugin", "deepseek-harness", "tanklab", "agent-skills"],
+  "license": "UNLICENSED",
+  "files": ["index.js", "cordis.patch.yml", "tanklab", "icon.png"],
+  "dsh": {"bundle": {"patch": "./cordis.patch.yml"}}
+}
