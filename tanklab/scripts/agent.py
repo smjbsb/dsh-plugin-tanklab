@@ -38,11 +38,17 @@ class Client:
         """Submit an onIdle candidate to the paired post-match trial."""
         if self.seat or not review.get("matchId") or review.get("forfeit"):
             raise ValueError("A completed match is required")
+        if review.get("evolution", {}).get("accepted"):
+            raise ValueError("Strategy already upgraded")
         tank = self._request(self.api, "tanks", None)[0]
-        return self._request(self.api, "league/publish", {
-            "tank": {"id": tank["id"]}, "base": review["baseVersion"], "matchId": review["matchId"],
+        result = self._request(self.api, "league/publish", {
+            "tank": {"id": tank["id"]}, "branch": review.get("branch", "main"), "base": review["baseVersion"], "matchId": review["matchId"],
             "script": script, "note": note, "submittedBy": submitted_by,
         })
+
+        if result["versions"][0].get("matchId") != review["matchId"] or result["version"] != review["baseVersion"] + 1:
+            raise RuntimeError("Revision not confirmed")
+        return result
 
     def _request(self, url, path, data):
         raw = None if data is None else json.dumps(data, ensure_ascii=False).encode()
@@ -54,10 +60,13 @@ class Client:
                 return self.call("state")
             raise RuntimeError(f"TankLab HTTP {err.code} on {path}") from None
 
-    def play(self, choose, mode="friendly", clock="standard", retries=0, fill=True):
+    def play(self, choose, mode="ranked", clock="standard", retries=0, fill=False, controller=None):
         s = self.call("state")
         if not self.seat and s["phase"] not in ("queued", "preparing", "playing"):
-            s = self.call("join", dict(mode=mode, clock=clock, retries=retries, allowAI=fill))
+            body = dict(mode=mode, clock=clock, retries=retries, allowAI=fill)
+            if controller:
+                body["controller"] = controller
+            s = self.call("join", body)
         identity = s.get("series")
         while True:
             phase = s["phase"]
@@ -92,8 +101,12 @@ class Client:
 
 def decide(s):
     """Replace this callback to try a new strategy. Coordinates are s['me']['x'], s['me']['y']."""
-    for action in (s.get("suggested"), s.get("dodgeMove"), s.get("starMove") if s["battleStatus"]["stagnant"] else None,
-                   "pulse", "turn", s.get("starMove"), "stay"):
+    distance = s.get("starDistance")
+    reachable = distance is not None and distance <= min(s.get("starTTL") or 0, 70 - s.get("turn", 0))
+    step = s.get("starMove") if reachable and not s.get("dangerTurns") else None
+    priority = distance == 1 or s.get("battleStatus", {}).get("stagnant")
+    for action in (s.get("suggested"), s.get("dodgeMove"), step if priority else None,
+                   s.get("fallbackMove"), "pulse", "turn", step, "stay"):
         if action in s["legal"]:
             return action
 

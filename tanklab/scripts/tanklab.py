@@ -18,13 +18,13 @@ def run(args):
     api = lambda path, data=None: client._request(client.api, path, data)
     tank, = api("tanks")
     cmd = args.command
-    if cmd in ("check", "friendly", "ranked"):
+    if cmd in ("check", "ranked"):
         access = api("heartbeat", {})
         if cmd == "check":
             return {"tank": tank["n"], "match": access["match"], "ranked": access["pvpRanked"]}
         if not access["match"] or (cmd == "ranked" and not access["pvpRanked"]):
             raise RuntimeError("当前密钥没有所需的对战权限")
-        return client.play(decide, mode=cmd, fill=cmd == "friendly" and not args.human_only)
+        return client.play(decide, mode=cmd, fill=False, controller=os.getenv("TANK_AGENT"))
     if cmd == "practice":
         state = api("start", {"opponent": args.opponent})
         while not state["done"]:
@@ -50,7 +50,6 @@ if __name__ == "__main__":
     commands = parser.add_subparsers(dest="command", required=True)
     for name in ("info", "check", "state", "history", "review", "ranked"):
         commands.add_parser(name)
-    commands.add_parser("friendly").add_argument("--human-only", action="store_true")
     commands.add_parser("practice").add_argument("--opponent", type=int, choices=range(8), default=1)
     commands.add_parser("train").add_argument("count", type=int, choices=(20, 100, 200))
     commands.add_parser("leave").add_argument("--id")
